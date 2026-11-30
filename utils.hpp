@@ -7,7 +7,7 @@
 #include <iomanip>
 #include <algorithm>
 
-// Μετατροπή ημερομηνίας "YYYY-MM-DD" σε UTC
+// Μετατροπή ημερομηνίας "YYYY-MM-DD" σε UTC (Portable C++17)
 inline int64_t dateToUnixTimestamp(const std::string& date_str, bool end_of_day = false) {
     std::tm tm = {};
     std::istringstream ss(date_str);
@@ -17,16 +17,24 @@ inline int64_t dateToUnixTimestamp(const std::string& date_str, bool end_of_day 
         tm.tm_min = 59;
         tm.tm_sec = 59;
     }
-#ifdef _WIN32
-    return static_cast<int64_t>(_mkgmtime(&tm));
-#else
-    return static_cast<int64_t>(timegm(&tm));
-#endif
+
+    int y = tm.tm_year + 1900;
+    unsigned m = tm.tm_mon + 1;
+    unsigned d = tm.tm_mday;
+
+    y -= m <= 2;
+    const int era = (y >= 0 ? y : y - 399) / 400;
+    const unsigned yoe = static_cast<unsigned>(y - era * 400);
+    const unsigned doy = (153 * (m + (m > 2 ? -3 : 9)) + 2) / 5 + d - 1;
+    const unsigned doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    const int64_t days = era * 146097 + static_cast<int64_t>(doe) - 719468;
+
+    return days * 86400 + tm.tm_hour * 3600 + tm.tm_min * 60 + tm.tm_sec;
 }
 
 inline std::vector<ReviewPoint> loadNumericCSV(const std::string& filename) {
     std::vector<ReviewPoint> points;
-    points.reserve(570000); // Προδέσμευση μνήμης για ταχύτητα
+    points.reserve(400000); // Προδέσμευση μνήμης για ταχύτητα (~394k γραμμές)
 
     std::ifstream file(filename);
     if (!file.is_open()) {
